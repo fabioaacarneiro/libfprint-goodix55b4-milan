@@ -25,7 +25,8 @@ ubuntu) DISTRO=ubuntu$VERSION_ID ;;
 *) die "unsupported distribution: $ID (Debian or Ubuntu only)" ;;
 esac
 # "~" sorts before the bare version, as for backports.
-DEB_VERSION=$PKGVER-1~$DISTRO
+# DEB_SUFFIX (e.g. +glove1): a rebuild by someone else, newer for apt than the original.
+DEB_VERSION=$PKGVER-1~$DISTRO${DEB_SUFFIX:-}
 ARCH=$(dpkg --print-architecture)
 MULTIARCH=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
 OUT=$(realpath -m "${1:-$ROOT/.build/deb}")
@@ -140,7 +141,7 @@ chmod 755 "$STAGE/DEBIAN/postinst"
 
 # The release is in the file name (without the "~"), so the builds for
 # several releases can be attached side by side to one GitHub release.
-DEB=$OUT/libfprint-goodix55b4_$PKGVER-1_${DISTRO}_$ARCH.deb
+DEB=$OUT/libfprint-goodix55b4_$PKGVER-1${DEB_SUFFIX:-}_${DISTRO}_$ARCH.deb
 dpkg-deb --root-owner-group --build "$STAGE" "$DEB"
 dpkg-deb --info "$DEB" | sed -n '/Package:/,$p'
 echo "built: $DEB"

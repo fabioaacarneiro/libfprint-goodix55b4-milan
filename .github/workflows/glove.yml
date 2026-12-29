@@ -1,0 +1,73 @@
+# The Debian 13 package Glove OS ships, built from this source and attached to a release.
+# Tags: glove-<driver version>-<build>, e.g. glove-1.94.100.m11-1 (a new build of the same
+# driver only raises the last number). A push to the branch builds and publishes nothing.
+name: Glove OS package
+
+on:
+  push:
+    branches: [glove]
+    tags: ['glove-*']
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    container: debian:13
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install git
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
+      - uses: actions/checkout@v5
+
+      - name: Install build dependencies
+        run: apt-get install -y --no-install-recommends $(grep -v '^#' packaging/debian/build-deps)
+
+      - name: Build and test the package
+        run: |
+          build=0
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=$(. packaging/arch/PKGBUILD; echo "$pkgver")
+            build=${GITHUB_REF_NAME#"glove-$version-"}
+            [[ $build =~ ^[0-9]+$ ]] || { echo "::error::tag $GITHUB_REF_NAME is not glove-$version-<build>"; exit 1; }
+          fi
+          DEB_SUFFIX=+glove$build packaging/debian/build-deb.sh out
+
+      - name: Install it next to Debian's fprintd
+        run: |
+          apt-get install -y --no-install-recommends ./out/*.deb fprintd
+          ! ldd /usr/libexec/fprintd | grep 'not found'
+          cd out && sha256sum ./*.deb | tee SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glove-deb
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: deb
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: glove-deb
+          path: out
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
+            --notes "The Debian 13 package shipped by Glove OS, built from this repository. The driver is the work of https://github.com/TheWeirdDev/libfprint-goodix55b4-milan and its contributors; report problems of this package here, not there."
