@@ -68,6 +68,13 @@ for e in "${EXAMPLES[@]}"; do
     patchelf --remove-rpath "$STAGE/usr/bin/goodix55b4-$e"
     strip --strip-unneeded "$STAGE/usr/bin/goodix55b4-$e"
 done
+# The tool that checks the reader and writes its key (used by Glove OS).
+KEY=$STAGE/usr/lib/libfprint-goodix55b4
+install -d "$KEY"
+install -m755 "$ROOT/packaging/glove/key.py" "$KEY/"
+install -m644 "$ROOT/tools/probe_55x4.py" "$KEY/"
+python3 -I "$ROOT/packaging/glove/test_key.py" "$KEY"
+rm -rf "$KEY/__pycache__"
 DOC=$STAGE/usr/share/doc/libfprint-goodix55b4
 install -d "$DOC"
 cat > "$DOC/copyright" <<EOF
@@ -92,6 +99,7 @@ DEPENDS=$(cd "$WORK" &&
     dpkg-shlibdeps -O "-edebian/libfprint-goodix55b4/usr/lib/$MULTIARCH/libfprint-2.so.2.0.0" |
     sed -n 's/^shlibs:Depends=//p')
 [[ -n $DEPENDS ]] || die "dpkg-shlibdeps found no dependencies"
+DEPENDS+=", python3:any, python3-usb"
 
 # Same names as Debian's own split packages, with an epoch-1 version so
 # fprintd's "libfprint-2-2 (>= 1:1.94.x)" is satisfied.
